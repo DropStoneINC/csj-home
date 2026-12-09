@@ -17,6 +17,8 @@ const modes = [
 ] as const satisfies ReadonlyArray<{ value: ThemeMode; label: string; icon: typeof Sun }>
 
 const field = 'mt-1.5 block min-h-11 w-full rounded-xl border border-line bg-bg px-3 py-2 text-base text-ink'
+// Safari のネイティブ日付・時刻欄がグリッドの列幅を超えないようにする。
+const dateTimeField = `${field} box-border min-w-0 max-w-full appearance-none [&::-webkit-date-and-time-value]:text-left`
 
 export default function MyPage() {
   const { settings, ready, updateTheme } = useThemeSettings()
@@ -70,13 +72,13 @@ export default function MyPage() {
               <p className="text-sm text-muted">端末の時刻に合わせて自動で切り替えます。</p>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <label className="min-w-0 text-sm font-medium">ライト開始
-                  <input className={field} type="time" required value={lightAt} onChange={event => {
+                  <input className={dateTimeField} type="time" required value={lightAt} onChange={event => {
                     setLightAt(event.target.value)
                     setSaved(false)
                   }} />
                 </label>
                 <label className="min-w-0 text-sm font-medium">ダーク開始
-                  <input className={field} type="time" required value={darkAt} onChange={event => {
+                  <input className={dateTimeField} type="time" required value={darkAt} onChange={event => {
                     setDarkAt(event.target.value)
                     setSaved(false)
                   }} />
@@ -101,7 +103,7 @@ export default function MyPage() {
               </select>
             </label>
             <label className="min-w-0 text-sm font-medium">受験予定日
-              <input type="date" className={field} value={progress.settings.examDate ?? ''}
+              <input type="date" className={dateTimeField} value={progress.settings.examDate ?? ''}
                 onChange={event => updateSettings({ examDate: event.target.value || null })} />
             </label>
           </div>
