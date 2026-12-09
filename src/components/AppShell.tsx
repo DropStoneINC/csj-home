@@ -1,10 +1,12 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { Home, BookOpen, Timer, RotateCcw, Cloud, CloudOff, UserRound } from 'lucide-react'
+import { Home, BookOpen, Timer, RotateCcw, Bell, Cloud, CloudOff, UserRound } from 'lucide-react'
 import AppLogo from '@/components/AppLogo'
 import { useSync, useSyncEngine } from '@/lib/sync'
+import { LATEST_UPDATE_ID } from '@/data/updates'
 import Announcements, { type PublicAnnouncement } from './Announcements'
 import FeedbackButton from './FeedbackButton'
 import { supabaseEnabled } from '@/lib/supabase'
@@ -14,12 +16,32 @@ const NAV = [
   { href: '/practice', label: '分野別演習', icon: BookOpen },
   { href: '/mock', label: '模擬試験', icon: Timer },
   { href: '/review', label: '復習・記録', icon: RotateCcw },
+  { href: '/updates', label: 'お知らせ', icon: Bell },
 ]
+
+const UPDATE_READ_KEY = 'csj-last-seen-update'
 
 export default function AppShell({ children, announcements }: { children: React.ReactNode; announcements: PublicAnnouncement[] }) {
   const pathname = usePathname()
   useSyncEngine()
   const sync = useSync()
+  const [hasUnreadUpdates, setHasUnreadUpdates] = useState(false)
+
+  useEffect(() => {
+    if (!LATEST_UPDATE_ID) return
+    const viewingUpdates = pathname.startsWith('/updates')
+    try {
+      if (viewingUpdates) {
+        localStorage.setItem(UPDATE_READ_KEY, LATEST_UPDATE_ID)
+        setHasUnreadUpdates(false)
+      } else {
+        setHasUnreadUpdates(localStorage.getItem(UPDATE_READ_KEY) !== LATEST_UPDATE_ID)
+      }
+    } catch {
+      setHasUnreadUpdates(!viewingUpdates)
+    }
+  }, [pathname])
+
   // 管理画面は独自のレイアウトを使う（フックより後で分岐する）
   if (pathname.startsWith('/admin')) return <>{children}</>
   // 問題を解いている間はナビを隠して集中できるようにする
@@ -46,7 +68,15 @@ export default function AppShell({ children, announcements }: { children: React.
                     active(n.href) ? 'bg-accent-soft text-accent' : 'text-muted hover:text-ink',
                   )}
                 >
-                  {n.label}
+                  <span className="relative">
+                    {n.label}
+                    {n.href === '/updates' && hasUnreadUpdates && (
+                      <>
+                        <span className="absolute -right-2 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" aria-hidden />
+                        <span className="sr-only">新着あり</span>
+                      </>
+                    )}
+                  </span>
                 </Link>
               ))}
             </nav>
@@ -85,14 +115,22 @@ export default function AppShell({ children, announcements }: { children: React.
           className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
           aria-label="メイン"
         >
-          <div className="grid grid-cols-4">
+          <div className="grid grid-cols-5">
             {NAV.map(n => (
               <Link
                 key={n.href}
                 href={n.href}
                 className={clsx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium', active(n.href) ? 'text-accent' : 'text-muted')}
               >
-                <n.icon className="h-5 w-5" aria-hidden />
+                <span className="relative">
+                  <n.icon className="h-5 w-5" aria-hidden />
+                  {n.href === '/updates' && hasUnreadUpdates && (
+                    <>
+                      <span className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full border border-surface bg-accent" aria-hidden />
+                      <span className="sr-only">新着あり</span>
+                    </>
+                  )}
+                </span>
                 {n.label}
               </Link>
             ))}
