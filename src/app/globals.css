@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* 色トークン（RGB 値）。アプリ内は OS 設定に関係なく薄グレーのライト表示。data-theme='dark' を付けたときだけダーク表示 */
+/* 色トークン（RGB 値）。マイページの設定に応じて data-theme を切り替える。 */
 :root {
   --bg: 239 240 242;
   --surface: 255 255 255;

@@ -3,9 +3,11 @@
   "short_name": "資格ラボ",
   "description": "情報セキュリティマネジメント試験の問題演習・模擬試験・AI解説",
   "start_url": "/",
+  "id": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#eff0f2",
-  "theme_color": "#0e0f11",
+  "theme_color": "#eff0f2",
   "icons": [
     {
       "src": "/icon.svg",
@@ -28,6 +30,11 @@
   ],
   "categories": [
     "education"
+  ],
+  "shortcuts": [
+    { "name": "分野別演習", "url": "/practice" },
+    { "name": "学習レポート", "url": "/report" },
+    { "name": "マイページ", "url": "/mypage" }
   ],
   "lang": "ja"
 }

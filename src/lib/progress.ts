@@ -5,6 +5,7 @@ import { QUESTIONS, type CategoryId, type Question } from '@/data/exam'
 import { track } from './telemetry'
 
 const KEY = 'csj-progress-v1'
+export const DAILY_GOALS = [10, 20, 30, 50, 80]
 
 export interface AnswerRecord {
   /** 解答回数 */
