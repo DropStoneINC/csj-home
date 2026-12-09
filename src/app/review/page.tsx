@@ -2,7 +2,7 @@
 import Link from 'next/link'
 import { RotateCcw, Bookmark, Trash2 } from 'lucide-react'
 import { CATEGORIES, QUESTION_MAP, categoryOf } from '@/data/exam'
-import { useProgress, weakQuestions, overallStats, resetProgress, updateSettings } from '@/lib/progress'
+import { DAILY_GOALS, useProgress, weakQuestions, overallStats, resetProgress, updateSettings } from '@/lib/progress'
 import { PageTitle, Stat, pct } from '@/components/ui'
 
 const MODE_LABEL: Record<string, string> = { category: '分野別', random: 'ランダム', smart: 'おすすめ', weak: '復習', bookmark: 'ブックマーク', mock: '模試' }
@@ -74,7 +74,7 @@ export default function ReviewPage() {
               onChange={e => updateSettings({ dailyGoal: Number(e.target.value) })}
               className="rounded-lg border border-line bg-surface px-2 py-1 text-ink"
             >
-              {[10, 20, 30, 50, 80].map(n => <option key={n} value={n}>{n}問</option>)}
+              {DAILY_GOALS.map(n => <option key={n} value={n}>{n}問</option>)}
             </select>
           </label>
         </div>
