@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { getSupabase } from './supabase'
-import { getProgress, mergeProgress, onProgressSaved, replaceProgress, type Progress } from './progress'
+import { getProgress, mergeExamDate, mergeProgress, onProgressSaved, replaceProgress, type Progress } from './progress'
 
 export type SyncStatus = 'off' | 'syncing' | 'synced' | 'error'
 
@@ -33,21 +33,54 @@ export function useSync(): SyncState {
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | null = null
-let pending: Progress | null = null
+let pending = false
 
-async function push(p: Progress) {
+/** 保存時もサーバーの受験予定日を確認し、古い端末からの上書きを防ぐ。 */
+async function reconcile(mergeAll: boolean) {
   const sb = getSupabase()
   const user = state.session?.user
   if (!sb || !user) return
   set({ status: 'syncing' })
-  const { error } = await sb
-    .from('study_progress')
-    .upsert({ user_id: user.id, exam: 'sg', data: p, updated_at: new Date().toISOString() })
-  if (error) {
-    console.error('sync push failed', error)
+  const isCurrentUser = () => state.session?.user.id === user.id
+  try {
+    for (let attempt = 0; attempt < 3 && isCurrentUser(); attempt++) {
+      const { data: row, error: readError } = await sb
+        .from('study_progress').select('data, updated_at').eq('user_id', user.id).maybeSingle()
+      if (!isCurrentUser()) return
+      if (readError) throw readError
+
+      const local = getProgress()
+      const remote = (row?.data ?? {}) as Partial<Progress>
+      const merged = mergeAll ? mergeProgress(local, remote) : {
+        ...local, settings: { ...local.settings, ...mergeExamDate(local.settings, remote.settings) },
+      }
+      const updatedAt = Math.max(Date.now(), row ? Date.parse(row.updated_at) + 1 : 0)
+      const payload = { user_id: user.id, exam: 'sg', data: merged, updated_at: new Date(updatedAt).toISOString() }
+      // 読み取り後に別端末で更新された場合は、最新の行を取得してやり直す。
+      const table = sb.from('study_progress')
+      const { data: saved, error: writeError } = await (row
+        ? table.update(payload).eq('user_id', user.id).eq('updated_at', row.updated_at)
+        : table.insert(payload)
+      ).select('user_id').maybeSingle()
+      if (!isCurrentUser()) return
+      if (!row && writeError?.code === '23505') continue
+      if (writeError) throw writeError
+      if (!saved) continue
+
+      const current = getProgress()
+      const exam = mergeExamDate(current.settings, merged.settings)
+      if (mergeAll && current === local) replaceProgress(merged)
+      else if (exam.examDate !== current.settings.examDate || exam.examDateUpdatedAt !== current.settings.examDateUpdatedAt) {
+        replaceProgress({ ...current, settings: { ...current.settings, ...exam } })
+      }
+      set({ status: 'synced', lastSyncedAt: Date.now() })
+      return
+    }
+    if (isCurrentUser()) set({ status: 'error' })
+  } catch (error) {
+    if (!isCurrentUser()) return
+    console.error('study progress sync failed', error)
     set({ status: 'error' })
-  } else {
-    set({ status: 'synced', lastSyncedAt: Date.now() })
   }
 }
 
@@ -55,27 +88,9 @@ function flush() {
   if (pushTimer) clearTimeout(pushTimer)
   pushTimer = null
   if (pending) {
-    const p = pending
-    pending = null
-    void push(p)
+    pending = false
+    return reconcile(false)
   }
-}
-
-/** サーバーの記録を取り込み、端末の記録と統合して両方を更新する */
-async function pullAndMerge() {
-  const sb = getSupabase()
-  const user = state.session?.user
-  if (!sb || !user) return
-  set({ status: 'syncing' })
-  const { data, error } = await sb.from('study_progress').select('data').eq('user_id', user.id).maybeSingle()
-  if (error) {
-    console.error('sync pull failed', error)
-    set({ status: 'error' })
-    return
-  }
-  const merged = data?.data ? mergeProgress(getProgress(), data.data as Partial<Progress>) : getProgress()
-  replaceProgress(merged)
-  await push(merged)
 }
 
 let started = false
@@ -95,27 +110,32 @@ export function useSyncEngine() {
       set({ session, ready: true, status: session ? state.status : 'off' })
       if (session && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && prevUser !== session.user.id) {
         // コールバック内で await しない（supabase-js のデッドロック回避）
-        setTimeout(() => void pullAndMerge(), 0)
+        setTimeout(() => void reconcile(true), 0)
       }
     })
 
-    const off = onProgressSaved(p => {
+    const off = onProgressSaved(() => {
       if (!state.session) return
-      pending = p
+      pending = true
       if (pushTimer) clearTimeout(pushTimer)
       pushTimer = setTimeout(flush, 1500)
     })
 
-    const onHide = () => document.visibilityState === 'hidden' && flush()
-    const onFocus = () => state.session && void pullAndMerge()
-    document.addEventListener('visibilitychange', onHide)
+    const onFocus = () => {
+      if (state.session && state.status !== 'syncing') void reconcile(true)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush()
+      else onFocus()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pagehide', flush)
     window.addEventListener('focus', onFocus)
 
     return () => {
       sub.subscription.unsubscribe()
       off()
-      document.removeEventListener('visibilitychange', onHide)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', flush)
       window.removeEventListener('focus', onFocus)
       started = false
@@ -134,12 +154,12 @@ export async function signInWithEmail(email: string) {
 }
 
 export async function signOut() {
-  flush()
+  await flush()
   const sb = getSupabase()
   await sb?.auth.signOut()
   set({ session: null, status: 'off', lastSyncedAt: null })
 }
 
 export async function syncNow() {
-  await pullAndMerge()
+  await reconcile(true)
 }

@@ -40,7 +40,7 @@ export interface Progress {
   sessions: SessionRecord[]
   /** YYYY-MM-DD -> 解いた問題数 */
   daily: Record<string, number>
-  settings: { examDate: string | null; dailyGoal: number }
+  settings: { examDate: string | null; examDateUpdatedAt?: number; dailyGoal: number }
 }
 
 const EMPTY: Progress = {
@@ -96,6 +96,21 @@ export function replaceProgress(next: Progress) {
   save(next, { silent: true })
 }
 
+/** 旧データに更新時刻がない場合は、後の日付を次の受験予定日として引き継ぐ。 */
+export function mergeExamDate(local: Progress['settings'], remote?: Partial<Progress['settings']>) {
+  const localAt = local.examDateUpdatedAt ?? 0
+  const remoteAt = remote?.examDateUpdatedAt ?? 0
+  const remoteDate = remote?.examDate ?? null
+  // 同時刻の競合も両端末で同じ結果になり、明示的な削除は古い日付より優先される。
+  const emptyRank = localAt ? '\uffff' : ''
+  const useRemote = remoteAt > localAt ||
+    (remoteAt === localAt && (remoteDate ?? emptyRank) > (local.examDate ?? emptyRank))
+  return {
+    examDate: useRemote ? remoteDate : local.examDate,
+    examDateUpdatedAt: (useRemote ? remoteAt : localAt) || undefined,
+  }
+}
+
 /** 2つの学習記録を統合する（端末間同期用） */
 export function mergeProgress(a: Progress, b: Partial<Progress>): Progress {
   const answers = { ...a.answers }
@@ -112,7 +127,7 @@ export function mergeProgress(a: Progress, b: Partial<Progress>): Progress {
     sessions: Array.from(sessions.values()).sort((x, y) => y.at - x.at).slice(0, 200),
     daily,
     settings: {
-      examDate: a.settings.examDate ?? b.settings?.examDate ?? null,
+      ...mergeExamDate(a.settings, b.settings),
       dailyGoal: a.settings.dailyGoal !== EMPTY.settings.dailyGoal ? a.settings.dailyGoal : b.settings?.dailyGoal ?? a.settings.dailyGoal,
     },
   }
@@ -179,9 +194,13 @@ export function toggleBookmark(questionId: string) {
   save({ ...p, bookmarks: has ? p.bookmarks.filter(b => b !== questionId) : [...p.bookmarks, questionId] })
 }
 
-export function updateSettings(patch: Partial<Progress['settings']>) {
+export function updateSettings(patch: Partial<Pick<Progress['settings'], 'examDate' | 'dailyGoal'>>) {
   const p = load()
-  save({ ...p, settings: { ...p.settings, ...patch } })
+  const settings = { ...p.settings, ...patch }
+  if (patch.examDate !== undefined) {
+    settings.examDateUpdatedAt = Math.max(Date.now(), (p.settings.examDateUpdatedAt ?? 0) + 1)
+  }
+  save({ ...p, settings })
 }
 
 export function resetProgress() {
