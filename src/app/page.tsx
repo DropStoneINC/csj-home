@@ -9,11 +9,8 @@ import {
 import { ProgressBar, pct, toneOf } from '@/components/ui'
 
 function daysUntil(date: string) {
-  const [y, m, d] = date.split('-').map(Number)
-  const target = new Date(y, m - 1, d)
-  const now = new Date()
-  now.setHours(0, 0, 0, 0)
-  return Math.round((target.getTime() - now.getTime()) / 86_400_000)
+  // ローカルの暦日を比較し、夏時間や端末の時刻に左右されない残り日数を出す。
+  return (Date.parse(date) - Date.parse(today())) / 86_400_000
 }
 
 export default function HomePage() {
@@ -35,7 +32,7 @@ export default function HomePage() {
             <div>
               {left !== null && !editingDate ? (
                 <button onClick={() => setEditingDate(true)} className="text-left" title="試験日を変更">
-                  <div className="text-sm text-muted">試験日まで</div>
+                  <div className="text-sm text-muted">次の試験日まで</div>
                   <div className="tabular text-4xl font-bold">
                     {left > 0 ? <>あと {left}<span className="ml-1 text-lg">日</span></> : left === 0 ? '本日です' : '試験日を過ぎました'}
                   </div>
@@ -48,8 +45,8 @@ export default function HomePage() {
                   <input
                     id="exam-date"
                     type="date"
-                    className="mt-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm"
-                    defaultValue={p.settings.examDate ?? ''}
+                    className="mt-2 box-border min-w-0 max-w-full appearance-none rounded-lg border border-line bg-surface px-3 py-2 text-base"
+                    value={p.settings.examDate ?? ''}
                     onChange={e => {
                       updateSettings({ examDate: e.target.value || null })
                       if (e.target.value) setEditingDate(false)
